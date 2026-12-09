@@ -17,12 +17,21 @@ Fastest Python Solver Wins" bounty. It reads a batch of mazes from
   never wraps across rows. One BFS layer is a handful of big-int ops,
   all in C, so a layer costs the same whether the frontier holds one
   cell or a thousand. The open mask for a maze is built from the raw
-  bytes with three SWAR folds, no per-cell Python loop.
-- **Flat BFS fallback.** When the frontier stays tiny for several
-  layers the maze is a narrow corridor, where bit-parallel layers cost
-  more than a plain queue search — the solver switches to a flat-array
-  BFS (walls pre-marked in the seen array, one check per neighbour)
-  for that maze.
+  bytes with three SWAR folds, no per-cell Python loop. The visited set
+  is kept as the unvisited mask itself and cleared with a single xor
+  per layer.
+- **Row-parity split for large mazes.** At 8,000 cells or more the grid
+  splits into even-row and odd-row ints. A vertical step then costs no
+  shift in one direction (the neighbour sits at the same bit position
+  in the other parity's int) and one block shift in the other, and
+  every int is half the size.
+- **Flat BFS fallback.** When the frontier is still tiny after 128
+  layers and barely anything has been visited, the maze is a narrow
+  corridor, where bit-parallel layers cost more than a plain queue
+  search — the solver switches to a flat-array BFS (walls pre-marked
+  in the seen array, one check per neighbour) for that maze. The
+  switch is gated on both the frontier size and the visited count, so
+  mazes that merely narrow late stay on the bit-parallel search.
 
 ## Run it
 
@@ -42,8 +51,7 @@ the 40-maze practice test all exact) and against an independent
 flat-grid BFS on synthetic suites mirroring every hidden-test shape:
 random walls, dense walls near percolation, rooms, open grids, walled
 pockets, caves, serpentine corridors, and perfect and braided mazes.
-About 3.2x faster than a plain padded-grid BFS overall on those
-suites, and about 3.6x faster on the practice test — comfortably
-inside the 0.75 s cap per hidden test, with the slowest synthetic
-suite (39 serpentine corridors, ~230k cells) at ~25 ms of solver
-time on the build machine.
+About 6x faster than a plain padded-grid BFS overall on those
+suites, about 1.8x faster than the previous entry on the practice
+test, and the fastest suite times on the long-corridor suites where
+the flat fallback engages.
